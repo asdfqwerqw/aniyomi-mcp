@@ -1,22 +1,46 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import dgram from "node:dgram";
+import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
+const execFileAsync = promisify(execFile);
+
 const LARGE_SOURCE_ID = "9223372036854775801"; // Exceeds Number.MAX_SAFE_INTEGER
 const EXPECTED_TOKEN = "test-secret-token-1234";
+const EXPECTED_PAIR_CODE = "482913";
 
 function createMockAniyomiServer(state) {
   return http.createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    res.setHeader("Content-Type", "application/json");
+
+    if (req.method === "POST" && url.pathname === "/api/pair") {
+      const chunks = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        if (body.code === EXPECTED_PAIR_CODE) {
+          res.end(JSON.stringify({ token: EXPECTED_TOKEN, port: state.port }));
+        } else {
+          res.writeHead(401);
+          res.end(JSON.stringify({ error: "Invalid or expired pairing code" }));
+        }
+      });
+      return;
+    }
+
     const auth = req.headers.authorization;
     if (auth !== `Bearer ${EXPECTED_TOKEN}`) {
       res.writeHead(401, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Unauthorized" }));
       return;
     }
-
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
-    res.setHeader("Content-Type", "application/json");
 
     if (url.pathname === "/api/health") {
       res.end(
@@ -359,8 +383,45 @@ async function main() {
     assert.equal(ssrfRes.errors.length, 1, "Private/localhost repoUrl must be blocked by SSRF guard");
     assert.match(ssrfRes.errors[0].error, /Blocked/);
 
+    // Verify 6-digit pairing CLI (dist/pair.js) with UDP LAN discovery + POST /api/pair exchange
+    const udpResponder = dgram.createSocket("udp4");
+    await new Promise((resolve) => udpResponder.bind(0, "127.0.0.1", resolve));
+    const discoveryPort = udpResponder.address().port;
+    udpResponder.on("message", (msg, rinfo) => {
+      if (msg.toString("utf8").trim() === "ANIYOMI_MCP_DISCOVER") {
+        const reply = Buffer.from(JSON.stringify({ app: "Aniyomi", port: address.port }), "utf8");
+        udpResponder.send(reply, rinfo.port, rinfo.address);
+      }
+    });
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aniyomi-pair-test-"));
+    const tmpConfig = path.join(tmpDir, "mcp_config.json");
+    fs.writeFileSync(
+      tmpConfig,
+      JSON.stringify({ mcpServers: { existingServer: { command: "echo", args: ["hi"] } } }, null, 2),
+      "utf8",
+    );
+    try {
+      const { stdout: pairOutput } = await execFileAsync("node", ["dist/pair.js", EXPECTED_PAIR_CODE], {
+        env: {
+          ...process.env,
+          MCP_CONFIG_PATH: tmpConfig,
+          ANIYOMI_DISCOVERY_PORT: String(discoveryPort),
+          ANIYOMI_DISCOVERY_HOST: "127.0.0.1",
+        },
+      });
+      assert.match(pairOutput, /Paired & connected to Aniyomi/);
+      const writtenConfig = JSON.parse(fs.readFileSync(tmpConfig, "utf8"));
+      assert.ok(writtenConfig.mcpServers.existingServer, "Existing MCP servers must be preserved");
+      assert.equal(writtenConfig.mcpServers.aniyomi.env.ANIYOMI_API_URL, baseUrl);
+      assert.equal(writtenConfig.mcpServers.aniyomi.env.ANIYOMI_API_TOKEN, EXPECTED_TOKEN);
+    } finally {
+      udpResponder.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+
     console.log(
-      "ALL INTEGRATION TESTS PASSED (24 tools, 63-bit IDs, tag search, taste profile, 7 write tools + 403 guard, dedup, SSRF guard)",
+      "ALL INTEGRATION TESTS PASSED (24 tools, 63-bit IDs, tag search, taste profile, 7 write tools + 403 guard, 6-digit UDP pair CLI, dedup, SSRF guard)",
     );
   } finally {
     await mcpClient.close();

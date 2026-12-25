@@ -14,44 +14,30 @@
    - **Enable local HTTP API server** 토글 ON
    - *(선택, 쓰기 도구 사용 시)* **Allow write API (MCP)** 토글 ON (AI가 Read List나 카테고리를 자동 정리할 수 있게 허용, 기본값 OFF)
    - 상단에 `Aniyomi Local API (MCP) — Listening on port 8765` 알림이 뜨는지 확인 (백그라운드 유지용 Foreground Service)
-   - 스위치 아래 표시된 주소 메모 (예: `http://192.168.0.10:8765`, 외부 접속 시 Tailscale IP 사용)
-   - **Copy API auth token** 눌러 자동 생성된 32자 Bearer 토큰 복사
+   - **Pair with PC (6-digit code)** 버튼을 눌러 화면에 뜬 **6자리 숫자 코드**(예: `482913`, 5분 유효·1회용) 확인
 
 ---
 
-## 2. PC에서 `aniyomi-mcp` 빌드 & 통신 확인
+## 2. PC에서 6자리 코드로 원클릭 페어링 (`npm run pair`)
 
 ```bash
 git clone https://github.com/asdfqwerqw/aniyomi-mcp.git
 cd aniyomi-mcp
 npm install
 npm run build
-npm test
+npm run pair 482913
 ```
 
-- `ALL INTEGRATION TESTS PASSED`가 출력되면 MCP 서버 빌드 정상.
-- 폰과 통신 확인:
+실행하면 자동으로:
+1. 같은 Wi-Fi에서 UDP 자동 탐색으로 폰 IP/포트를 찾음 *(Tailscale 등 다른 망일 때만 뒤에 주소 추가: `npm run pair 482913 http://100.x.x.x:8765`)*
+2. 6자리 코드를 폰의 32자 Bearer 토큰으로 안전하게 교환하고 `/api/health` 연결 확인
+3. `~/.gemini/config/mcp_config.json`에 `aniyomi` MCP 서버 항목을 자동 등록 (기존 다른 MCP 설정은 그대로 유지)
 
-```bash
-curl -H "Authorization: Bearer <복사한_토큰>" http://<폰_IP>:8765/api/health
-```
-
-정상 응답 예시:
-```json
-{
-  "status": "ok",
-  "app": "Aniyomi",
-  "version": "...",
-  "port": 8765,
-  "libraryCount": 42,
-  "sourceCount": 12,
-  "repoCount": 1
-}
-```
+완료 메시지(`✓ Paired & connected to Aniyomi...`, `✓ Updated MCP config...`)가 뜨면 **Antigravity에서 새 세션**을 열기만 하면 24개 툴이 바로 활성화됩니다!
 
 ---
 
-## 3. Antigravity에 MCP 서버 연결하기
+## 3. 수동 설정이 필요할 때 (참고)
 
 > **참고**: `aniyomi-mcp`는 로컬 `stdio` MCP 서버이므로, **로컬 PC의 Antigravity(App / IDE / CLI)**에 등록한 뒤 **새 대화 세션**을 시작하면 자동으로 로드됩니다. (클라우드 원격 VM 세션에서는 집 사설 IP `192.168.x.x`로 직접 접속할 수 없습니다.)
 
@@ -62,7 +48,7 @@ curl -H "Authorization: Bearer <복사한_토큰>" http://<폰_IP>:8765/api/heal
 - **Antigravity IDE**: 에디터 사이드 패널 **`...` → MCP Servers**
 - **Antigravity CLI**: `/mcp` 명령으로 연결 상태 확인 및 재시작
 
-### `mcp_config.json` 설정 예시
+### `mcp_config.json` 수동 예시
 
 ```json
 {

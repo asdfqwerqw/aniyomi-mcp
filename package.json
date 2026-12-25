@@ -12,6 +12,7 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
+    "pair": "node dist/pair.js",
     "dev": "tsc --watch",
     "test": "node test/integration.test.mjs"
   },

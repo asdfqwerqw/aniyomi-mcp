@@ -21,7 +21,22 @@ npm run build
 npm test
 ```
 
-## MCP Client Configuration
+## Quick Pairing (Recommended)
+
+1. In Aniyomi, go to **Settings → Advanced → Local API server (MCP)** and turn on **Enable local HTTP API server**.
+2. Tap **Pair with PC (6-digit code)** — a short 6-digit code (e.g. `482913`, valid 5 min, single-use) appears.
+3. On your PC inside `aniyomi-mcp`:
+
+```bash
+npm install
+npm run build
+npm run pair 482913
+```
+
+`npm run pair` automatically discovers your phone on the same Wi-Fi via UDP, exchanges the 6-digit code for the 32-char Bearer token, and updates `~/.gemini/config/mcp_config.json`.
+*(Over Tailscale or another subnet, pass the phone URL as a second argument: `npm run pair 482913 http://100.x.x.x:8765`.)*
+
+## Manual MCP Client Configuration
 
 ```json
 {
