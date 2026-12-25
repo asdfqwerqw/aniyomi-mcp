@@ -206,7 +206,7 @@ server.tool(
   {
     name: z.string().trim().min(1).describe("Read List display name"),
     mangaIds: z.array(dbIdSchema).min(1).describe("Ordered array of library manga IDs (strings) to include"),
-    color: z.number().int().optional().describe("Optional 32-bit signed ARGB stripe color integer (e.g. -11751600)"),
+    color: z.number().int().min(-2147483648).max(2147483647).optional().describe("Optional 32-bit signed ARGB stripe color integer (e.g. -11751600)"),
   },
   async ({ name, mangaIds, color }) => {
     try {
@@ -255,7 +255,7 @@ server.tool(
   {
     readListId: dbIdSchema.describe("Target Read List ID (string)"),
     name: z.string().trim().min(1).optional().describe("New Read List name"),
-    color: z.number().int().optional().describe("New 32-bit signed ARGB stripe color integer"),
+    color: z.number().int().min(-2147483648).max(2147483647).optional().describe("New 32-bit signed ARGB stripe color integer"),
   },
   async ({ readListId, name, color }) => {
     try {

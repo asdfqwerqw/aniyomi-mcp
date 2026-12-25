@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from "node:crypto";
 import dgram from "node:dgram";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { ApiHealthResponse } from "./aniyomiClient.js";
 
 const DEFAULT_REPO_URL = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json";
+const DEFAULT_API_PORT = 8765;
 const DISCOVERY_PORT = Number(process.env.ANIYOMI_DISCOVERY_PORT ?? "48765");
 const DISCOVERY_MAGIC = "ANIYOMI_MCP_DISCOVER";
 
@@ -41,8 +43,14 @@ function discoverAniyomiOnLan(timeoutMs = 2500): Promise<DiscoveredPhone[]> {
   return new Promise((resolve) => {
     const found = new Map<string, DiscoveredPhone>();
     const socket = dgram.createSocket("udp4");
+    let closed = false;
+    let retryTimer: NodeJS.Timeout | undefined;
 
     const finish = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      if (retryTimer) clearTimeout(retryTimer);
       try {
         socket.close();
       } catch {
@@ -54,14 +62,19 @@ function discoverAniyomiOnLan(timeoutMs = 2500): Promise<DiscoveredPhone[]> {
     const timer = setTimeout(finish, timeoutMs);
 
     socket.on("error", () => {
-      clearTimeout(timer);
       finish();
     });
 
     socket.on("message", (msg, rinfo) => {
       try {
-        const parsed = JSON.parse(msg.toString("utf8")) as { app?: string; port?: number };
-        if (parsed.app === "Aniyomi" && typeof parsed.port === "number" && parsed.port > 0) {
+        const parsed = JSON.parse(msg.toString("utf8")) as { app?: string; port?: unknown };
+        if (
+          parsed.app === "Aniyomi" &&
+          typeof parsed.port === "number" &&
+          Number.isInteger(parsed.port) &&
+          parsed.port >= 1 &&
+          parsed.port <= 65535
+        ) {
           const url = `http://${rinfo.address}:${parsed.port}`;
           if (!found.has(url)) {
             found.set(url, { url, ip: rinfo.address, port: parsed.port });
@@ -73,6 +86,7 @@ function discoverAniyomiOnLan(timeoutMs = 2500): Promise<DiscoveredPhone[]> {
     });
 
     socket.bind(0, () => {
+      if (closed) return;
       try {
         socket.setBroadcast(true);
       } catch {
@@ -81,14 +95,34 @@ function discoverAniyomiOnLan(timeoutMs = 2500): Promise<DiscoveredPhone[]> {
       const payload = Buffer.from(DISCOVERY_MAGIC, "utf8");
       const targets = getBroadcastAddresses();
       const sendAll = () => {
+        if (closed) return;
         for (const host of targets) {
-          socket.send(payload, DISCOVERY_PORT, host, () => {});
+          try {
+            socket.send(payload, DISCOVERY_PORT, host, () => {});
+          } catch {
+            // ignore send error if socket closed concurrently
+          }
         }
       };
       sendAll();
-      setTimeout(sendAll, 600);
+      retryTimer = setTimeout(sendAll, 600);
     });
   });
+}
+
+function normalizeExplicitUrl(raw: string): string {
+  const hasScheme = /^https?:\/\//i.test(raw);
+  const withScheme = hasScheme ? raw : `http://${raw}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    throw new Error(`Invalid phone API URL: '${raw}' (expected e.g. http://192.168.0.10:8765)`);
+  }
+  if (!hasScheme && !parsed.port) {
+    parsed.port = String(DEFAULT_API_PORT);
+  }
+  return parsed.origin;
 }
 
 async function exchangeSixDigitCode(
@@ -157,7 +191,13 @@ function saveMcpConfig(apiUrl: string, apiToken: string): string {
   if (fs.existsSync(configPath)) {
     const raw = fs.readFileSync(configPath, "utf8").trim();
     if (raw) {
-      const parsed = JSON.parse(raw);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`Failed to parse existing MCP config at '${configPath}': ${msg}`);
+      }
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         config = parsed as Record<string, unknown>;
       }
@@ -195,8 +235,30 @@ function saveMcpConfig(apiUrl: string, apiToken: string): string {
     },
   };
 
-  fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  fs.writeFileSync(configPath, `${JSON.stringify(nextConfig, null, 2)}\n`, "utf8");
+  const dir = path.dirname(configPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmpPath = path.join(dir, `.mcp_config.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`);
+  try {
+    fs.writeFileSync(tmpPath, `${JSON.stringify(nextConfig, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    fs.renameSync(tmpPath, configPath);
+    if (process.platform !== "win32") {
+      try {
+        fs.chmodSync(configPath, 0o600);
+      } catch {
+        // ignore chmod errors on filesystems without POSIX permissions
+      }
+    }
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
   return configPath;
 }
 
@@ -216,43 +278,33 @@ async function main() {
   }
 
   const code = firstArg;
-  let candidateUrls: string[] = [];
+  let targetUrl: string;
 
   if (secondArg) {
-    const normalized = secondArg.startsWith("http://") || secondArg.startsWith("https://")
-      ? secondArg
-      : `http://${secondArg}`;
-    candidateUrls = [normalized];
+    targetUrl = normalizeExplicitUrl(secondArg);
   } else {
     console.log("Searching for Aniyomi on your Wi-Fi network...");
     const discovered = await discoverAniyomiOnLan();
     if (discovered.length === 0) {
       throw new Error(
-        "Could not find Aniyomi on local Wi-Fi.\n" +
-          "  1) Make sure 'Enable local HTTP API server' is ON in Aniyomi.\n" +
+        "Could not find an Aniyomi device in pairing mode on local Wi-Fi.\n" +
+          "  1) Tap 'Pair with PC (6-digit code)' in Aniyomi first (active for 5 min).\n" +
           "  2) Make sure phone & PC are on the same Wi-Fi, or pass the phone URL explicitly:\n" +
           `     npm run pair ${code} http://<phone-ip>:8765`,
       );
     }
-    candidateUrls = discovered.map((d) => d.url);
-  }
-
-  let paired: { url: string; token: string } | null = null;
-  let lastError: string | undefined;
-
-  for (const url of candidateUrls) {
-    try {
-      paired = await exchangeSixDigitCode(url, code);
-      break;
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
+    if (discovered.length > 1) {
+      const list = discovered.map((d) => `  - ${d.url}`).join("\n");
+      throw new Error(
+        `Multiple Aniyomi devices responded on the network:\n${list}\n` +
+          `For security, specify your phone's URL explicitly:\n  npm run pair ${code} <phone-url>`,
+      );
     }
+    targetUrl = discovered[0].url;
+    console.log(`Found Aniyomi at ${targetUrl}`);
   }
 
-  if (!paired) {
-    throw new Error(lastError ?? "Failed to pair with Aniyomi.");
-  }
-
+  const paired = await exchangeSixDigitCode(targetUrl, code);
   const health = await fetchHealth(paired.url, paired.token);
   const configPath = saveMcpConfig(paired.url, paired.token);
 
