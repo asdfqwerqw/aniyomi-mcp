@@ -9,15 +9,15 @@ export interface ApiHealthResponse {
 }
 
 export interface ApiCategory {
-  id: number;
+  id: string;
   name: string;
   order: number;
   hidden: boolean;
 }
 
 export interface ApiLibraryManga {
-  id: number;
-  sourceId: number;
+  id: string;
+  sourceId: string;
   sourceName: string;
   title: string;
   url: string;
@@ -27,7 +27,7 @@ export interface ApiLibraryManga {
   genres: string[];
   status: number;
   thumbnailUrl: string | null;
-  categoryIds: number[];
+  categoryIds: string[];
   totalChapters: number;
   readCount: number;
   unreadCount: number;
@@ -44,8 +44,8 @@ export interface ApiLibraryResponse {
 }
 
 export interface ApiChapter {
-  id: number;
-  mangaId: number;
+  id: string;
+  mangaId: string;
   name: string;
   url: string;
   chapterNumber: number;
@@ -64,9 +64,9 @@ export interface ApiMangaDetailResponse {
 }
 
 export interface ApiHistoryItem {
-  id: number;
-  mangaId: number;
-  chapterId: number;
+  id: string;
+  mangaId: string;
+  chapterId: string;
   title: string;
   chapterNumber: number;
   readAt: number | null;
@@ -83,7 +83,7 @@ export interface ApiExtensionRepo {
 }
 
 export interface ApiMangaSource {
-  id: number;
+  id: string;
   name: string;
   lang: string;
   supportsLatest: boolean;
@@ -103,11 +103,75 @@ export interface ApiSourceManga {
 }
 
 export interface ApiSourceSearchResponse {
-  sourceId: number;
+  sourceId: string;
   sourceName: string;
   page: number;
   hasNextPage: boolean;
+  appliedIncludeTags?: string[];
+  appliedExcludeTags?: string[];
   results: ApiSourceManga[];
+}
+
+export interface ApiSourceFilter {
+  type: string;
+  name: string;
+  state?: string | null;
+  options?: string[];
+  children?: ApiSourceFilter[];
+}
+
+export interface ApiSourceFiltersResponse {
+  sourceId: string;
+  sourceName: string;
+  filters: ApiSourceFilter[];
+}
+
+export interface ApiSourceMangaDetailResponse {
+  sourceId: string;
+  sourceName: string;
+  manga: ApiSourceManga;
+}
+
+export interface ApiTagStat {
+  tag: string;
+  mangaCount: number;
+  totalReadChapters: number;
+  score: number;
+}
+
+export interface ApiAuthorStat {
+  name: string;
+  mangaCount: number;
+  totalReadChapters: number;
+}
+
+export interface ApiTasteProfileResponse {
+  totalLibraryManga: number;
+  startedMangaCount: number;
+  completedReadMangaCount: number;
+  totalReadChapters: number;
+  topTags: ApiTagStat[];
+  topAuthors: ApiAuthorStat[];
+  topSources: Record<string, number>;
+}
+
+export interface ApiReadListItem {
+  mangaId: string;
+  sourceId: string;
+  title: string;
+  position: number;
+  unreadCount: number;
+  totalChapters: number;
+}
+
+export interface ApiReadList {
+  id: string;
+  name: string;
+  color: number;
+  itemCount: number;
+  totalUnreadCount: number;
+  categoryIds: string[];
+  items?: ApiReadListItem[];
 }
 
 export class AniyomiClient {
@@ -123,7 +187,10 @@ export class AniyomiClient {
     return this.baseUrl.length > 0;
   }
 
-  private async request<T>(path: string, params?: Record<string, string | number | boolean | undefined>): Promise<T> {
+  private async request<T>(
+    path: string,
+    params?: Record<string, string | number | boolean | undefined>,
+  ): Promise<T> {
     if (!this.baseUrl) {
       throw new Error(
         "ANIYOMI_API_URL is not configured. Set it to your phone's Aniyomi Local API URL (e.g. http://192.168.0.10:8765).",
@@ -154,10 +221,15 @@ export class AniyomiClient {
 
     const text = await response.text();
     if (!response.ok) {
-      throw new Error(`Aniyomi API ${response.status} ${response.statusText}: ${text}`);
+      throw new Error(`Aniyomi API ${response.status} ${response.statusText}: ${text.slice(0, 500)}`);
     }
 
-    return JSON.parse(text) as T;
+    try {
+      return JSON.parse(text) as T;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Aniyomi API returned non-JSON body (${response.status}): ${msg} — ${text.slice(0, 200)}`);
+    }
   }
 
   health(): Promise<ApiHealthResponse> {
@@ -170,8 +242,8 @@ export class AniyomiClient {
 
   library(options?: {
     q?: string;
-    categoryId?: number;
-    sourceId?: number;
+    categoryId?: string;
+    sourceId?: string;
     unreadOnly?: boolean;
     limit?: number;
     offset?: number;
@@ -179,7 +251,11 @@ export class AniyomiClient {
     return this.request<ApiLibraryResponse>("/api/library", options);
   }
 
-  mangaDetail(mangaId: number): Promise<ApiMangaDetailResponse> {
+  tasteProfile(limit?: number): Promise<ApiTasteProfileResponse> {
+    return this.request<ApiTasteProfileResponse>("/api/library/taste-profile", { limit });
+  }
+
+  mangaDetail(mangaId: string): Promise<ApiMangaDetailResponse> {
     return this.request<ApiMangaDetailResponse>(`/api/library/${mangaId}`);
   }
 
@@ -195,22 +271,45 @@ export class AniyomiClient {
     return this.request<ApiMangaSource[]>("/api/sources", options);
   }
 
-  searchSource(sourceId: number, query: string, page = 1): Promise<ApiSourceSearchResponse> {
+  sourceFilters(sourceId: string): Promise<ApiSourceFiltersResponse> {
+    return this.request<ApiSourceFiltersResponse>(`/api/sources/${sourceId}/filters`);
+  }
+
+  searchSource(
+    sourceId: string,
+    options: { query?: string; includeTags?: string[]; excludeTags?: string[]; page?: number },
+  ): Promise<ApiSourceSearchResponse> {
     return this.request<ApiSourceSearchResponse>(`/api/sources/${sourceId}/search`, {
-      q: query,
-      page,
+      q: options.query,
+      includeTags: options.includeTags?.join(","),
+      excludeTags: options.excludeTags?.join(","),
+      page: options.page ?? 1,
     });
   }
 
-  popularSource(sourceId: number, page = 1): Promise<ApiSourceSearchResponse> {
+  sourceMangaDetails(sourceId: string, mangaUrl: string): Promise<ApiSourceMangaDetailResponse> {
+    return this.request<ApiSourceMangaDetailResponse>(`/api/sources/${sourceId}/manga`, {
+      url: mangaUrl,
+    });
+  }
+
+  popularSource(sourceId: string, page = 1): Promise<ApiSourceSearchResponse> {
     return this.request<ApiSourceSearchResponse>(`/api/sources/${sourceId}/popular`, {
       page,
     });
   }
 
-  latestSource(sourceId: number, page = 1): Promise<ApiSourceSearchResponse> {
+  latestSource(sourceId: string, page = 1): Promise<ApiSourceSearchResponse> {
     return this.request<ApiSourceSearchResponse>(`/api/sources/${sourceId}/latest`, {
       page,
     });
+  }
+
+  readLists(): Promise<ApiReadList[]> {
+    return this.request<ApiReadList[]>("/api/readlists");
+  }
+
+  readListDetail(readListId: string): Promise<ApiReadList> {
+    return this.request<ApiReadList>(`/api/readlists/${readListId}`);
   }
 }

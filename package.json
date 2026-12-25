@@ -1,15 +1,19 @@
 {
   "name": "aniyomi-mcp",
-  "version": "0.1.0",
-  "description": "MCP server for live Aniyomi library, installed manga source search, and Mihon/Aniyomi extension repo discovery",
+  "version": "0.2.0",
+  "description": "MCP server for live Aniyomi library, taste analysis, tag-filtered manga source search, read lists, and Mihon/Aniyomi extension repo discovery",
   "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
   "bin": {
     "aniyomi-mcp": "./dist/index.js"
   },
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "test": "node test/integration.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
