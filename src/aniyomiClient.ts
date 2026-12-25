@@ -223,7 +223,7 @@ export class AniyomiClient {
 
     let payload: string | undefined;
     if (body !== undefined) {
-      headers["Content-Type"] = "application/json";
+      headers["Content-Type"] = "application/json; charset=utf-8";
       payload = JSON.stringify(body);
     }
 
