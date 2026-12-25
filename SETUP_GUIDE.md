@@ -68,11 +68,11 @@ npm run pair 482913
 
 > Windows라면 `args` 경로에 슬래시(`/`) 또는 이스케이프된 역슬래시(`\\`)를 사용하세요. (예: `"C:/Users/username/aniyomi-mcp/dist/index.js"`)
 
-설정 저장 후 **새 세션**을 열면 `aniyomi` MCP 툴 24개가 자동으로 활성화됩니다.
+설정 저장 후 **새 세션**을 열면 `aniyomi` MCP 툴 25개가 자동으로 활성화됩니다.
 
 ---
 
-## 4. 제공되는 MCP 툴 (24개)
+## 4. 제공되는 MCP 툴 (25개)
 
 | 분류 | 툴 이름 | 용도 |
 | :--- | :--- | :--- |
@@ -84,7 +84,8 @@ npm run pair 482913
 | **취향 분석** | `get_taste_profile` | 읽은 챕터·완독률 가중치 기반 선호 태그/작가/소스 통계 |
 | **Read List (#1863) 조회** | `list_read_lists` | 내 Read List 목록 |
 | | `get_read_list_detail` | 특정 Read List의 책 순서 및 미읽음 현황 |
-| **Read List·카테고리 쓰기** *(앱에서 `Allow write API` ON 필요)* | `create_read_list` | 새 Read List 생성 (이름, 만화 ID 순서, 스트라이프 색상) |
+| **라이브러리·Read List·카테고리 쓰기** *(앱에서 `Allow write API` ON 필요)* | `add_source_manga_to_library` | 외부 설치 소스 작품을 라이브러리에 직접 추가 (카테고리·Read List 동시 지정 가능) |
+| | `create_read_list` | 새 Read List 생성 (이름, 만화 ID 순서, 스트라이프 색상) |
 | | `add_mangas_to_read_list` | 기존 Read List에 만화 추가 |
 | | `reorder_read_list` | Read List 내 책 순서 재정렬 |
 | | `update_read_list` | Read List 이름 또는 스트라이프 색상 변경 |

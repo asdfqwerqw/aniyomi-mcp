@@ -223,6 +223,12 @@ function createMockAniyomiServer(state) {
           res.end(JSON.stringify({ ok: true, id: "101", message: "Categories updated" }));
           return;
         }
+        if (req.method === "POST" && url.pathname === "/api/library") {
+          state.lastRequest = { method: req.method, path: url.pathname, body };
+          res.writeHead(201);
+          res.end(JSON.stringify({ ok: true, id: "999", message: "Added to library (12 chapters)" }));
+          return;
+        }
 
         res.writeHead(404);
         res.end(JSON.stringify({ error: `Not found: ${req.method} ${url.pathname}` }));
@@ -273,7 +279,7 @@ async function main() {
 
   try {
     const toolsList = await mcpClient.listTools();
-    assert.equal(toolsList.tools.length, 24, "Expected 24 MCP tools");
+    assert.equal(toolsList.tools.length, 25, "Expected 25 MCP tools");
 
     const callJson = async (name, args = {}) => {
       const res = await mcpClient.callTool({ name, arguments: args });
@@ -319,8 +325,25 @@ async function main() {
     assert.equal(blockedRes.isError, true, "Write tool must fail with 403 when write API is disabled");
     assert.match(blockedRes.content[0].text, /403/);
 
-    // Enable write API and test all 7 write tools
+    // Enable write API and test all 8 write tools
     mockState.allowWrite = true;
+
+    const addedToLib = await callJson("add_source_manga_to_library", {
+      sourceId: LARGE_SOURCE_ID,
+      mangaUrl: "/manga/matched-1",
+      title: "테스트 한글 작품",
+      categoryIds: ["1"],
+      readListId: "42",
+    });
+    assert.equal(addedToLib.ok, true);
+    assert.equal(addedToLib.id, "999");
+    assert.deepEqual(mockState.lastRequest.body, {
+      sourceId: LARGE_SOURCE_ID,
+      mangaUrl: "/manga/matched-1",
+      title: "테스트 한글 작품",
+      categoryIds: ["1"],
+      readListId: "42",
+    });
 
     const created = await callJson("create_read_list", {
       name: "Auto Series",

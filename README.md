@@ -54,10 +54,10 @@ npm run pair 482913
 }
 ```
 
-## Available Tools (24)
+## Available Tools (25)
 
 - **Library & Taste**: `aniyomi_health`, `list_categories`, `list_library_manga`, `get_taste_profile`, `get_manga_detail`, `get_reading_history`
 - **Read Lists (#1863) — Read**: `list_read_lists`, `get_read_list_detail`
-- **Read Lists & Categories — Write** *(requires `Allow write API (MCP)` ON)*: `create_read_list`, `add_mangas_to_read_list`, `reorder_read_list`, `update_read_list`, `remove_manga_from_read_list`, `delete_read_list`, `set_manga_categories`
+- **Library, Read Lists & Categories — Write** *(requires `Allow write API (MCP)` ON)*: `add_source_manga_to_library`, `create_read_list`, `add_mangas_to_read_list`, `reorder_read_list`, `update_read_list`, `remove_manga_from_read_list`, `delete_read_list`, `set_manga_categories`
 - **Installed Sources & Tag Discovery**: `list_installed_sources`, `get_source_filters`, `search_source_manga` (keyword and/or `includeTags`/`excludeTags`), `get_source_manga_details`, `search_all_sources_manga`, `get_source_popular_manga`, `get_source_latest_manga`
 - **Extension Repo Catalogs**: `list_extension_repos`, `search_extension_repo_catalog`

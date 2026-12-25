@@ -317,6 +317,33 @@ server.tool(
 );
 
 server.tool(
+  "add_source_manga_to_library",
+  "Add a manga from an installed external source directly into the user's Aniyomi library (fetches metadata & chapters, marks favorite, and optionally assigns categories and/or adds to a Read List). Requires 'Allow write API (MCP)' enabled.",
+  {
+    sourceId: sourceIdSchema.describe("64-bit source ID from list_installed_sources"),
+    mangaUrl: z.string().trim().min(1).describe("Relative or source-matching absolute manga URL returned by search/popular/latest"),
+    title: z.string().trim().min(1).optional().describe("Optional fallback title if source details omit it"),
+    categoryIds: z.array(dbIdSchema).optional().describe("Optional category IDs (strings) to assign immediately"),
+    readListId: dbIdSchema.optional().describe("Optional Read List ID (string) to also add this manga to"),
+  },
+  async ({ sourceId, mangaUrl, title, categoryIds, readListId }) => {
+    try {
+      return jsonResult(
+        await client.addSourceMangaToLibrary({
+          sourceId,
+          mangaUrl,
+          ...(title !== undefined ? { title } : {}),
+          ...(categoryIds !== undefined ? { categoryIds } : {}),
+          ...(readListId !== undefined ? { readListId } : {}),
+        }),
+      );
+    } catch (error) {
+      return errorResult(error);
+    }
+  },
+);
+
+server.tool(
   "list_installed_sources",
   "List manga extension sources currently installed on the user's Aniyomi app.",
   {

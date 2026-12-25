@@ -391,4 +391,19 @@ export class AniyomiClient {
       { categoryIds },
     );
   }
+
+  addSourceMangaToLibrary(options: {
+    sourceId: string;
+    mangaUrl: string;
+    title?: string;
+    categoryIds?: string[];
+    readListId?: string;
+  }): Promise<ApiWriteSuccessResponse> {
+    return this.request<ApiWriteSuccessResponse>(
+      "/api/library",
+      undefined,
+      "POST",
+      options,
+    );
+  }
 }
