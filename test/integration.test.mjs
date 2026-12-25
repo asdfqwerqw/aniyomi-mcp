@@ -6,7 +6,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 const LARGE_SOURCE_ID = "9223372036854775801"; // Exceeds Number.MAX_SAFE_INTEGER
 const EXPECTED_TOKEN = "test-secret-token-1234";
 
-function createMockAniyomiServer() {
+function createMockAniyomiServer(state) {
   return http.createServer((req, res) => {
     const auth = req.headers.authorization;
     if (auth !== `Bearer ${EXPECTED_TOKEN}`) {
@@ -133,7 +133,7 @@ function createMockAniyomiServer() {
       return;
     }
 
-    if (url.pathname === "/api/readlists") {
+    if (url.pathname === "/api/readlists" && req.method === "GET") {
       res.end(
         JSON.stringify([
           {
@@ -147,6 +147,62 @@ function createMockAniyomiServer() {
           },
         ]),
       );
+      return;
+    }
+
+    if (req.method === "POST" || req.method === "PUT" || req.method === "DELETE") {
+      if (!state.allowWrite) {
+        res.writeHead(403);
+        res.end(JSON.stringify({ error: "Write API is disabled in Aniyomi settings" }));
+        return;
+      }
+
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        const raw = Buffer.concat(chunks).toString("utf8");
+        const body = raw ? JSON.parse(raw) : {};
+
+        if (req.method === "POST" && url.pathname === "/api/readlists") {
+          state.lastRequest = { method: req.method, path: url.pathname, body };
+          res.writeHead(201);
+          res.end(JSON.stringify({ ok: true, id: "42", message: "Read List created" }));
+          return;
+        }
+        if (req.method === "POST" && url.pathname === "/api/readlists/42/items") {
+          state.lastRequest = { method: req.method, path: url.pathname, body };
+          res.end(JSON.stringify({ ok: true, id: "42", message: "Added 2 manga(s) to Read List" }));
+          return;
+        }
+        if (req.method === "PUT" && url.pathname === "/api/readlists/42/order") {
+          state.lastRequest = { method: req.method, path: url.pathname, body };
+          res.end(JSON.stringify({ ok: true, id: "42", message: "Read List reordered" }));
+          return;
+        }
+        if (req.method === "PUT" && url.pathname === "/api/readlists/42") {
+          state.lastRequest = { method: req.method, path: url.pathname, body };
+          res.end(JSON.stringify({ ok: true, id: "42", message: "Read List updated" }));
+          return;
+        }
+        if (req.method === "DELETE" && url.pathname === "/api/readlists/42/items/101") {
+          state.lastRequest = { method: req.method, path: url.pathname, body };
+          res.end(JSON.stringify({ ok: true, id: "42", message: "Manga removed from Read List" }));
+          return;
+        }
+        if (req.method === "DELETE" && url.pathname === "/api/readlists/42") {
+          state.lastRequest = { method: req.method, path: url.pathname, body };
+          res.end(JSON.stringify({ ok: true, id: "42", message: "Read List deleted" }));
+          return;
+        }
+        if (req.method === "PUT" && url.pathname === "/api/library/101/categories") {
+          state.lastRequest = { method: req.method, path: url.pathname, body };
+          res.end(JSON.stringify({ ok: true, id: "101", message: "Categories updated" }));
+          return;
+        }
+
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: `Not found: ${req.method} ${url.pathname}` }));
+      });
       return;
     }
 
@@ -171,7 +227,8 @@ function createMockAniyomiServer() {
 }
 
 async function main() {
-  const mockServer = createMockAniyomiServer();
+  const mockState = { allowWrite: false, lastRequest: null };
+  const mockServer = createMockAniyomiServer(mockState);
   await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", resolve));
   const address = mockServer.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -192,7 +249,7 @@ async function main() {
 
   try {
     const toolsList = await mcpClient.listTools();
-    assert.equal(toolsList.tools.length, 17, "Expected 17 MCP tools");
+    assert.equal(toolsList.tools.length, 24, "Expected 24 MCP tools");
 
     const callJson = async (name, args = {}) => {
       const res = await mcpClient.callTool({ name, arguments: args });
@@ -230,6 +287,67 @@ async function main() {
     const readLists = await callJson("list_read_lists");
     assert.equal(readLists[0].name, "Doujin Volume Set");
 
+    // Verify 403 propagation when write API is disabled
+    const blockedRes = await mcpClient.callTool({
+      name: "create_read_list",
+      arguments: { name: "Blocked List", mangaIds: ["101"] },
+    });
+    assert.equal(blockedRes.isError, true, "Write tool must fail with 403 when write API is disabled");
+    assert.match(blockedRes.content[0].text, /403/);
+
+    // Enable write API and test all 7 write tools
+    mockState.allowWrite = true;
+
+    const created = await callJson("create_read_list", {
+      name: "Auto Series",
+      mangaIds: ["101", "102"],
+      color: -11751600,
+    });
+    assert.equal(created.ok, true);
+    assert.equal(created.id, "42");
+    assert.deepEqual(mockState.lastRequest.body, {
+      name: "Auto Series",
+      mangaIds: ["101", "102"],
+      color: -11751600,
+    });
+
+    const added = await callJson("add_mangas_to_read_list", {
+      readListId: "42",
+      mangaIds: ["103", "104"],
+    });
+    assert.equal(added.ok, true);
+    assert.deepEqual(mockState.lastRequest.body, { mangaIds: ["103", "104"] });
+
+    const reordered = await callJson("reorder_read_list", {
+      readListId: "42",
+      orderedMangaIds: ["104", "103", "102", "101"],
+    });
+    assert.equal(reordered.ok, true);
+    assert.deepEqual(mockState.lastRequest.body, { orderedMangaIds: ["104", "103", "102", "101"] });
+
+    const updated = await callJson("update_read_list", {
+      readListId: "42",
+      name: "Auto Series (Renamed)",
+    });
+    assert.equal(updated.ok, true);
+    assert.deepEqual(mockState.lastRequest.body, { name: "Auto Series (Renamed)" });
+
+    const removed = await callJson("remove_manga_from_read_list", {
+      readListId: "42",
+      mangaId: "101",
+    });
+    assert.equal(removed.ok, true);
+
+    const catUpdated = await callJson("set_manga_categories", {
+      mangaId: "101",
+      categoryIds: ["1", "2"],
+    });
+    assert.equal(catUpdated.ok, true);
+    assert.deepEqual(mockState.lastRequest.body, { categoryIds: ["1", "2"] });
+
+    const deleted = await callJson("delete_read_list", { readListId: "42" });
+    assert.equal(deleted.ok, true);
+
     // Verify normalized URL deduplication between /api/repos and EXTENSION_REPO_URLS
     const repos = await callJson("list_extension_repos");
     assert.equal(repos.repos.length, 1, "Duplicate repo URL with/without index.min.json must be deduplicated");
@@ -241,7 +359,9 @@ async function main() {
     assert.equal(ssrfRes.errors.length, 1, "Private/localhost repoUrl must be blocked by SSRF guard");
     assert.match(ssrfRes.errors[0].error, /Blocked/);
 
-    console.log("ALL INTEGRATION TESTS PASSED (17 tools, 63-bit IDs, tag search, taste profile, dedup, SSRF guard)");
+    console.log(
+      "ALL INTEGRATION TESTS PASSED (24 tools, 63-bit IDs, tag search, taste profile, 7 write tools + 403 guard, dedup, SSRF guard)",
+    );
   } finally {
     await mcpClient.close();
     mockServer.close();

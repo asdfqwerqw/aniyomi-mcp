@@ -10,7 +10,8 @@ Model Context Protocol (MCP) server for:
 
 1. Install the custom Aniyomi fork (`asdfqwerqw/aniyomi`).
 2. In Aniyomi, go to **Settings → Advanced → Local API server (MCP)** and turn on **Enable local HTTP API server** (runs in a `specialUse` Foreground Service).
-3. Copy the auto-generated Bearer token via **Copy API auth token** and note the LAN/Tailscale URL shown under the switch (e.g. `http://192.168.0.10:8765`).
+3. *(Optional, for write tools)* Turn on **Allow write API (MCP)** if you want the AI to organize Read Lists or manga categories.
+4. Copy the auto-generated Bearer token via **Copy API auth token** and note the LAN/Tailscale URL shown under the switch (e.g. `http://192.168.0.10:8765`).
 
 ## Build & Test
 
@@ -38,9 +39,10 @@ npm test
 }
 ```
 
-## Available Tools (17)
+## Available Tools (24)
 
 - **Library & Taste**: `aniyomi_health`, `list_categories`, `list_library_manga`, `get_taste_profile`, `get_manga_detail`, `get_reading_history`
-- **Read Lists (#1863)**: `list_read_lists`, `get_read_list_detail`
+- **Read Lists (#1863) — Read**: `list_read_lists`, `get_read_list_detail`
+- **Read Lists & Categories — Write** *(requires `Allow write API (MCP)` ON)*: `create_read_list`, `add_mangas_to_read_list`, `reorder_read_list`, `update_read_list`, `remove_manga_from_read_list`, `delete_read_list`, `set_manga_categories`
 - **Installed Sources & Tag Discovery**: `list_installed_sources`, `get_source_filters`, `search_source_manga` (keyword and/or `includeTags`/`excludeTags`), `get_source_manga_details`, `search_all_sources_manga`, `get_source_popular_manga`, `get_source_latest_manga`
 - **Extension Repo Catalogs**: `list_extension_repos`, `search_extension_repo_catalog`

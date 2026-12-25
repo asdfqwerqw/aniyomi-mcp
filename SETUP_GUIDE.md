@@ -12,6 +12,7 @@
 2. **내장 Local HTTP API 켜기**
    - **설정 → 고급 → Local API server (MCP)**
    - **Enable local HTTP API server** 토글 ON
+   - *(선택, 쓰기 도구 사용 시)* **Allow write API (MCP)** 토글 ON (AI가 Read List나 카테고리를 자동 정리할 수 있게 허용, 기본값 OFF)
    - 상단에 `Aniyomi Local API (MCP) — Listening on port 8765` 알림이 뜨는지 확인 (백그라운드 유지용 Foreground Service)
    - 스위치 아래 표시된 주소 메모 (예: `http://192.168.0.10:8765`, 외부 접속 시 Tailscale IP 사용)
    - **Copy API auth token** 눌러 자동 생성된 32자 Bearer 토큰 복사
@@ -81,11 +82,11 @@ curl -H "Authorization: Bearer <복사한_토큰>" http://<폰_IP>:8765/api/heal
 
 > Windows라면 `args` 경로에 슬래시(`/`) 또는 이스케이프된 역슬래시(`\\`)를 사용하세요. (예: `"C:/Users/username/aniyomi-mcp/dist/index.js"`)
 
-설정 저장 후 **새 세션**을 열면 `aniyomi` MCP 툴 17개가 자동으로 활성화됩니다.
+설정 저장 후 **새 세션**을 열면 `aniyomi` MCP 툴 24개가 자동으로 활성화됩니다.
 
 ---
 
-## 4. 제공되는 MCP 툴 (17개)
+## 4. 제공되는 MCP 툴 (24개)
 
 | 분류 | 툴 이름 | 용도 |
 | :--- | :--- | :--- |
@@ -95,8 +96,15 @@ curl -H "Authorization: Bearer <복사한_토큰>" http://<폰_IP>:8765/api/heal
 | | `get_manga_detail` | 특정 만화 상세 + 전체 챕터 목록 |
 | | `get_reading_history` | 최근 읽은 만화 기록 |
 | **취향 분석** | `get_taste_profile` | 읽은 챕터·완독률 가중치 기반 선호 태그/작가/소스 통계 |
-| **Read List (#1863)** | `list_read_lists` | 내 Read List 목록 |
+| **Read List (#1863) 조회** | `list_read_lists` | 내 Read List 목록 |
 | | `get_read_list_detail` | 특정 Read List의 책 순서 및 미읽음 현황 |
+| **Read List·카테고리 쓰기** *(앱에서 `Allow write API` ON 필요)* | `create_read_list` | 새 Read List 생성 (이름, 만화 ID 순서, 스트라이프 색상) |
+| | `add_mangas_to_read_list` | 기존 Read List에 만화 추가 |
+| | `reorder_read_list` | Read List 내 책 순서 재정렬 |
+| | `update_read_list` | Read List 이름 또는 스트라이프 색상 변경 |
+| | `remove_manga_from_read_list` | Read List에서 특정 만화 제거 (라이브러리 유지) |
+| | `delete_read_list` | Read List 삭제 (소속 만화는 라이브러리에 유지) |
+| | `set_manga_categories` | 특정 만화의 카테고리 일괄 설정 |
 | **설치된 소스 검색** | `list_installed_sources` | 폰에 설치된 만화 확장 소스 목록 (`lang`, `query`) |
 | | `get_source_filters` | 특정 소스의 태그/장르/정렬 필터 목록 조회 |
 | | `search_source_manga` | 키워드 및/또는 `includeTags`·`excludeTags`로 만화 검색 |
@@ -113,7 +121,8 @@ curl -H "Authorization: Bearer <복사한_토큰>" http://<폰_IP>:8765/api/heal
 
 - *"내 Aniyomi 라이브러리 취향 프로필 분석해서 내가 좋아하는 태그랑 작가 정리해줘."*
 - *"내 취향 상위 태그 기준으로 폰에 설치된 한국어 소스들에서 아직 안 본 만화 5개 찾아서 각 작품 태그랑 줄거리까지 확인해줘."*
-- *"내 Aniyomi Read List 목록이랑 각각 안 읽은 챕터 몇 개 남았는지 보여줘."*
+- *"내 라이브러리에 같은 시리즈(1권, 2권, 3권...)로 흩어져 있는 작품들 찾아서 권수 순서대로 Read List로 묶어줘."*
+- *"내 Read List 목록에서 안 읽은 작품들을 순서대로 정리하고, 장르에 맞게 카테고리도 분류해줘."*
 - *"확장 저장소 카탈로그에서 한국어(ko) 지원하는 만화 소스 어떤 것들이 있는지 찾아줘."*
 
 ---

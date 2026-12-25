@@ -174,6 +174,12 @@ export interface ApiReadList {
   items?: ApiReadListItem[];
 }
 
+export interface ApiWriteSuccessResponse {
+  ok: boolean;
+  id?: string | null;
+  message?: string | null;
+}
+
 export class AniyomiClient {
   private readonly baseUrl: string;
   private readonly token: string;
@@ -190,6 +196,8 @@ export class AniyomiClient {
   private async request<T>(
     path: string,
     params?: Record<string, string | number | boolean | undefined>,
+    method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
+    body?: unknown,
   ): Promise<T> {
     if (!this.baseUrl) {
       throw new Error(
@@ -213,9 +221,16 @@ export class AniyomiClient {
       headers.Authorization = `Bearer ${this.token}`;
     }
 
+    let payload: string | undefined;
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      payload = JSON.stringify(body);
+    }
+
     const response = await fetch(url, {
-      method: "GET",
+      method,
       headers,
+      body: payload,
       signal: AbortSignal.timeout(30_000),
     });
 
@@ -311,5 +326,69 @@ export class AniyomiClient {
 
   readListDetail(readListId: string): Promise<ApiReadList> {
     return this.request<ApiReadList>(`/api/readlists/${readListId}`);
+  }
+
+  createReadList(name: string, mangaIds: string[], color?: number): Promise<ApiWriteSuccessResponse> {
+    return this.request<ApiWriteSuccessResponse>(
+      "/api/readlists",
+      undefined,
+      "POST",
+      { name, mangaIds, ...(color !== undefined ? { color } : {}) },
+    );
+  }
+
+  addMangasToReadList(readListId: string, mangaIds: string[]): Promise<ApiWriteSuccessResponse> {
+    return this.request<ApiWriteSuccessResponse>(
+      `/api/readlists/${readListId}/items`,
+      undefined,
+      "POST",
+      { mangaIds },
+    );
+  }
+
+  reorderReadList(readListId: string, orderedMangaIds: string[]): Promise<ApiWriteSuccessResponse> {
+    return this.request<ApiWriteSuccessResponse>(
+      `/api/readlists/${readListId}/order`,
+      undefined,
+      "PUT",
+      { orderedMangaIds },
+    );
+  }
+
+  updateReadList(
+    readListId: string,
+    updates: { name?: string; color?: number },
+  ): Promise<ApiWriteSuccessResponse> {
+    return this.request<ApiWriteSuccessResponse>(
+      `/api/readlists/${readListId}`,
+      undefined,
+      "PUT",
+      updates,
+    );
+  }
+
+  removeMangaFromReadList(readListId: string, mangaId: string): Promise<ApiWriteSuccessResponse> {
+    return this.request<ApiWriteSuccessResponse>(
+      `/api/readlists/${readListId}/items/${mangaId}`,
+      undefined,
+      "DELETE",
+    );
+  }
+
+  deleteReadList(readListId: string): Promise<ApiWriteSuccessResponse> {
+    return this.request<ApiWriteSuccessResponse>(
+      `/api/readlists/${readListId}`,
+      undefined,
+      "DELETE",
+    );
+  }
+
+  setMangaCategories(mangaId: string, categoryIds: string[]): Promise<ApiWriteSuccessResponse> {
+    return this.request<ApiWriteSuccessResponse>(
+      `/api/library/${mangaId}/categories`,
+      undefined,
+      "PUT",
+      { categoryIds },
+    );
   }
 }

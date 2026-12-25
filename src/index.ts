@@ -201,6 +201,122 @@ server.tool(
 );
 
 server.tool(
+  "create_read_list",
+  "Create a new Read List (#1863) in Aniyomi with an ordered list of library manga IDs. Requires 'Allow write API (MCP)' enabled in Aniyomi Advanced Settings.",
+  {
+    name: z.string().trim().min(1).describe("Read List display name"),
+    mangaIds: z.array(dbIdSchema).min(1).describe("Ordered array of library manga IDs (strings) to include"),
+    color: z.number().int().optional().describe("Optional 32-bit signed ARGB stripe color integer (e.g. -11751600)"),
+  },
+  async ({ name, mangaIds, color }) => {
+    try {
+      return jsonResult(await client.createReadList(name, mangaIds, color));
+    } catch (error) {
+      return errorResult(error);
+    }
+  },
+);
+
+server.tool(
+  "add_mangas_to_read_list",
+  "Append one or more library manga IDs to an existing Aniyomi Read List. Requires 'Allow write API (MCP)' enabled.",
+  {
+    readListId: dbIdSchema.describe("Target Read List ID (string)"),
+    mangaIds: z.array(dbIdSchema).min(1).describe("Library manga IDs (strings) to add"),
+  },
+  async ({ readListId, mangaIds }) => {
+    try {
+      return jsonResult(await client.addMangasToReadList(readListId, mangaIds));
+    } catch (error) {
+      return errorResult(error);
+    }
+  },
+);
+
+server.tool(
+  "reorder_read_list",
+  "Reorder the books inside an existing Aniyomi Read List by providing the full ordered array of manga IDs. Requires 'Allow write API (MCP)' enabled.",
+  {
+    readListId: dbIdSchema.describe("Target Read List ID (string)"),
+    orderedMangaIds: z.array(dbIdSchema).min(1).describe("Complete ordered list of manga IDs (strings) in the Read List"),
+  },
+  async ({ readListId, orderedMangaIds }) => {
+    try {
+      return jsonResult(await client.reorderReadList(readListId, orderedMangaIds));
+    } catch (error) {
+      return errorResult(error);
+    }
+  },
+);
+
+server.tool(
+  "update_read_list",
+  "Rename an existing Aniyomi Read List and/or change its stripe color. Requires 'Allow write API (MCP)' enabled.",
+  {
+    readListId: dbIdSchema.describe("Target Read List ID (string)"),
+    name: z.string().trim().min(1).optional().describe("New Read List name"),
+    color: z.number().int().optional().describe("New 32-bit signed ARGB stripe color integer"),
+  },
+  async ({ readListId, name, color }) => {
+    try {
+      if (name === undefined && color === undefined) {
+        throw new Error("At least one of 'name' or 'color' must be provided.");
+      }
+      return jsonResult(await client.updateReadList(readListId, { name, color }));
+    } catch (error) {
+      return errorResult(error);
+    }
+  },
+);
+
+server.tool(
+  "remove_manga_from_read_list",
+  "Remove a single manga from an Aniyomi Read List (does not delete the manga from the library). Requires 'Allow write API (MCP)' enabled.",
+  {
+    readListId: dbIdSchema.describe("Target Read List ID (string)"),
+    mangaId: dbIdSchema.describe("Library manga ID (string) to remove"),
+  },
+  async ({ readListId, mangaId }) => {
+    try {
+      return jsonResult(await client.removeMangaFromReadList(readListId, mangaId));
+    } catch (error) {
+      return errorResult(error);
+    }
+  },
+);
+
+server.tool(
+  "delete_read_list",
+  "Delete an Aniyomi Read List (member manga remain in the library). Requires 'Allow write API (MCP)' enabled.",
+  {
+    readListId: dbIdSchema.describe("Read List ID (string) to delete"),
+  },
+  async ({ readListId }) => {
+    try {
+      return jsonResult(await client.deleteReadList(readListId));
+    } catch (error) {
+      return errorResult(error);
+    }
+  },
+);
+
+server.tool(
+  "set_manga_categories",
+  "Assign the category IDs for a library manga in Aniyomi (replaces its current categories; empty array moves it to Default). Requires 'Allow write API (MCP)' enabled.",
+  {
+    mangaId: dbIdSchema.describe("Library manga ID (string)"),
+    categoryIds: z.array(dbIdSchema).describe("Category IDs (strings) to assign to this manga"),
+  },
+  async ({ mangaId, categoryIds }) => {
+    try {
+      return jsonResult(await client.setMangaCategories(mangaId, categoryIds));
+    } catch (error) {
+      return errorResult(error);
+    }
+  },
+);
+
+server.tool(
   "list_installed_sources",
   "List manga extension sources currently installed on the user's Aniyomi app.",
   {
